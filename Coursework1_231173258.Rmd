@@ -1,0 +1,196 @@
+---
+title: "MTH6139 Time Series" 
+subtitle: "Coursework 1" 
+author: "Selina Patrick" 
+date: "Spring Term 2026" 
+output: 
+  html_document:
+    toc: true
+    toc_float: true
+    theme: spacelab 
+    highlight: tango
+---
+ 
+```{r, echo=FALSE}
+# This code will display the QMUL logo at the top right of the page
+# Do not change this code
+htmltools::img(src = knitr::image_uri("images/QMlogo.png"),
+               alt = 'logo',
+               style = 'position:absolute; top:0; right:0; padding:10px; width:20%;')
+```
+
+# Mauna Loa Atmospheric CO<sub>2</sub> Concentration
+<br>
+
+```{r, fig.align="center", out.width="60%", echo=FALSE}
+knitr::include_graphics("images/Mauna.pdf")
+```
+<br>
+
+In this article we will be using the `co2` dataset available in R, this contains
+monthly atmospheric carbon dioxide (CO<sub>2</sub>) concentrations measured in
+parts per million (ppm) from 1959 to 1997. The dataset includes 468 monthly
+observations and we will be using it to observe long-term environmental time series
+data.
+
+The aim of this article is to explore the main features of the CO<sub>2</sub>
+time series, such as trends and seasonality, and then apply *Meta's Prophet* forecasting
+model to generate predictions to observe the long-term behaviour of CO<sub>2</sub> concentration.
+
+# Exploring the Data
+<br>
+We can use various R functions to visualise and break down the time series, allowing
+us to identify underlying trends and seasonal patterns.
+
+### Plotting the Time Series
+
+```{r}
+plot(co2)
+```
+
+Observations:
+
+> + strong upwards trend
+> + clear seasonality
+
+We can further look at seasonal patterns by using the `abline` function.
+```{r}
+plot(co2)
+abline(v=seq(min(time(co2)),max(time(co2))), col = "red")
+```
+
+We can see regular peaks and troughs each year, another way to look at seasonality
+is by using the `decompose` function.
+
+### Decomposition
+Decomposition breaks down the time series into core parts: trend, seasonality and
+any random remaining fluctuations.
+```{r}
+par(col.main = '#FFFFFF')
+decomposition = decompose(co2)
+plot(decomposition, col = "cyan")
+```
+
+Observations:
+
+> + trend is increasing
+> + seasonal component is periodic with period $S$ = 12
+> + seasonal component and noise are small relative to values of the time series
+> + residuals do not show trend or seasonal effects
+
+### Linear Regression
+
+We believe the trend has the shape:
+
+$m_t=\beta_0 + \beta_1 t$
+
+where $m_t$ represents the CO<sub>2</sub> concentration at time $t$, $\beta_0$ is
+the intercept and $\beta_1$ measures the rate of change of CO<sub>2</sub> over time.
+
+We fit a simple linear regression model using the function `lm`, where the coefficients
+of the model are the estimated values of the parameters $\beta_0$ and $\beta_1$.
+
+```{r}
+model = lm(co2 ~ time(co2), na.action = NULL)
+plot(co2)
+lines(fitted(model), col = "red")
+model$coefficients
+```
+
+Observations:
+
+> + $\beta_1$ = 1.307497, atmospheric CO<sub>2</sub> concentration increase on average
+> at a rate of 1.31 ppm per year
+> + $\beta_0$ is at $t$ = 0, too far away to be significant
+
+### Inspecting the Data
+
+We can use the functions `head`,`tail` and `summary` to inspect the time series data.
+The `head` and `tail` functions show the first and last few rows of data, whereas
+the `summary` function provides information about the spread of the data, including 
+things such as the mean, median and quartiles.
+
+```{r}
+head(co2)
+tail(co2)
+summary(co2)
+```
+
+### More Recent Time Frames
+
+The time series uses data from 1959 to 1997, it may be beneficial to zoom in
+and look at the most recent ten years. We can do this by using the function
+`tail` on the data and inputting the period we wish to look at.
+
+```{r}
+recentyears = tail(co2, 120)
+# monthly observations so ten years would be 120 periods of time
+plot(recentyears, xlab = "Years", ylab = "CO2 Concentration")
+```
+
+# Forecasting with Prophet
+<br>
+We will now use Meta's Prophet forecasting model to generate future predictions for
+this time series.
+
+### Converting
+
+We will need to implement the Prophet library `library(prophet)` and convert our time series to an R
+data frame with time column *ds* and data column *y*. To convert it to a vector of
+dates we use the `yearmon` function from the `zoo` library.
+
+```{r}
+library(prophet)
+co2_df = data.frame(ds = zoo::as.yearmon(time(co2)), y = as.numeric(co2))
+```
+
+### Forecasting
+
+We will now fit the model ten years into the future, you can access a basic
+tutorial on how to do this [here](https://facebook.github.io/prophet/docs/quick_start.html#r-api).
+
+```{r}
+prophetmodel = prophet(co2_df)
+future = make_future_dataframe(prophetmodel, periods = 120, freq = "month")
+forecast = predict(prophetmodel, future)
+plot(prophetmodel, forecast, xlab = "Time", ylab = "CO2 Concentration")
+prophet_plot_components(prophetmodel, forecast)
+```
+
+Observations:
+
+> + trend still increasing
+> + concentrations peaking around april and dipping towards september
+
+### Focus on Predictions
+
+We can focus on only the predicted years using the `tail` function.
+
+```{r}
+futureforecast = tail(forecast, 120)
+plot(futureforecast$ds, futureforecast$yhat, type ="l"
+     , xlab = "Year", ylab = "Predicted CO2 Concentration", col="blue")
+# add uncertainty levels (upper and lower confidence bounds)
+lines(futureforecast$ds, futureforecast$yhat_lower, lty=2, col="lightblue")
+lines(futureforecast$ds, futureforecast$yhat_upper, lty=2, col="lightblue")
+```
+
+Observations:
+
+> + continued upward trend
+> + seasonal patterns remain visible
+> + confidence intervals widen as the forecast increase - greater uncertainty
+
+# Conclusion
+<br>
+In this article, I explored the Mauna Loa Atmospheric CO<sub>2</sub> Concentration
+data to understand its patterns and predict future values. The time series shows a 
+clear upwards trend and repeating seasonal cycles. Using a linear regression helped us
+to identify the trend value, while Prophet was used to forecast future CO<sub>2</sub>
+levels.
+
+The forecast suggests that CO<sub>2</sub> will continue to rise, with seasonal 
+fluctuations repeating each year. Confidence intervals widen further into the future,
+showing increasing uncertainty. Overall, this article shows how visualising the data,
+understanding trends and seasonality, and using forecasting tools can provide insights
+into the behaviour of CO<sub>2</sub> over time. 
